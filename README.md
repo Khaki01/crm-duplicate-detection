@@ -1,4 +1,4 @@
-# Take-home assignment — Detecting and merging duplicate deals in a CRM
+#Detecting and merging duplicate deals in a CRM
 
 ## Background
 
