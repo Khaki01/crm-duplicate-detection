@@ -1,224 +1,162 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "deal.schema.json",
+  "title": "Deal",
+  "description": "A deal (one student's application/enrollment process). Fields marked readOnly are produced by the CRM and ignored on input.",
   "type": "object",
   "properties": {
     "id": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "description": "Assigned by the CRM. Accepted on input only when importing an initial state."
     },
-    "title": {
-      "type": "string",
-      "minLength": 1
-    },
+    "title": { "type": "string", "minLength": 1, "maxLength": 255 },
     "category_id": {
-      "enum": [
-        1,
-        2,
-        3,
-        4,
-        5
-      ]
+      "type": "integer",
+      "minimum": 1,
+      "description": "Pipeline ID. Validated against the pipelines reference table instead of a hard-coded enum, because pipelines are configuration."
     },
     "stage_id": {
-      "enum": [
-        "NEW",
-        "CONTACTED",
-        "IN_PROGRESS",
-        "DEMO_SCHEDULED",
-        "PAYMENT_PENDING",
-        "WON",
-        "LOST",
-        "DUPLICATE"
-      ]
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "maxLength": 64,
+      "description": "Stage code, validated against the deal_stages reference table. Business rules use the stage's semantic (OPEN/WON/LOST/DUPLICATE) and funnel order, never the literal code, so stages can be added or renamed."
     },
-    "assigned_by_id": {
+    "assigned_by_id": { "type": ["integer", "null"], "minimum": 1 },
+    "source_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 },
+    "source_description": { "type": ["string", "null"] },
+    "comments": { "type": ["string", "null"] },
+    "opportunity": { "type": ["number", "null"], "minimum": 0, "maximum": 999999999999.99 },
+    "currency_id": { "type": ["string", "null"], "pattern": "^[A-Z]{3}$" },
+    "closed": { "type": "boolean" },
+    "created_at": { "$ref": "#/$defs/timestamp" },
+    "updated_at": { "$ref": "#/$defs/timestamp" },
+    "version": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "readOnly": true,
+      "description": "Optimistic-locking counter. Manual merges must send the version they were shown and are rejected if the deal changed since."
     },
-    "source_id": {
-      "type": "string",
-      "minLength": 1
+    "merged_into_id": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "readOnly": true,
+      "description": "Set when this deal was merged into another one (it is then archived in the Duplicates pipeline)."
     },
-    "comments": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "created_at": {
-      "type": "string",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$"
-    },
-    "updated_at": {
-      "type": "string",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$"
-    },
-    "source_description": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "opportunity": {
-      "type": [
-        "number",
-        "null"
-      ],
-      "minimum": 0
-    },
-    "currency_id": {
-      "type": "string",
-      "pattern": "^[A-Z]{3}$"
-    },
-    "closed": {
-      "type": "boolean"
+    "attachments": {
+      "readOnly": true,
+      "description": "Every file ever linked to the deal. Single-file custom fields hold only the current file, so a merge never loses the other version: it stays here with is_current=false.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/attachment" }
     },
     "contacts": {
       "type": "array",
-      "items": {
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/dealContact" },
+      "contains": {
         "type": "object",
-        "properties": {
-          "contact": {
-            "$ref": "contact.schema.json"
-          },
-          "is_primary": {
-            "type": "boolean"
-          },
-          "sort": {
-            "type": "integer",
-            "minimum": 0
-          }
-        },
-        "required": [
-          "contact",
-          "is_primary"
-        ],
-        "additionalProperties": false
+        "properties": { "is_primary": { "const": true } },
+        "required": ["is_primary"]
       },
-      "minItems": 1
+      "minContains": 1,
+      "maxContains": 1,
+      "description": "Exactly one primary contact (enforced here and by a partial unique index)."
     },
     "custom_fields": {
       "type": "object",
+      "description": "Open set of custom fields (350+ in production). Merge behaviour per field comes from the custom_field_definitions registry; unknown fields are merged by value shape.",
       "properties": {
-        "student_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "student_first_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "student_last_name": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
+        "student_name": { "type": ["string", "null"] },
+        "student_first_name": { "type": ["string", "null"] },
+        "student_last_name": { "type": ["string", "null"] },
         "student_legal_name": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": ["string", "null"],
+          "description": "Full legal name as on official documents. Treated as the authoritative name source when both deals have it."
+        },
+        "student_birthdate": {
+          "type": ["string", "null"],
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "New field. Different birthdates prove different children (siblings sharing a parent's phone); equal birthdates alone prove nothing (twins)."
         },
         "payment_enrollment_id": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": ["string", "null"],
+          "maxLength": 255,
+          "description": "Identity key: indexed in deal_match_keys. Equal values link deals; different non-empty values block an automatic merge."
         },
         "payment_tuition_id": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": ["string", "null"],
+          "maxLength": 255,
+          "description": "Identity key, same rules as payment_enrollment_id."
         },
-        "utm_source": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "utm_campaign": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "children_enrolling": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 0
-        },
+        "utm_source": { "type": ["string", "null"] },
+        "utm_campaign": { "type": ["string", "null"] },
+        "children_enrolling": { "type": ["integer", "null"], "minimum": 0 },
         "grade": {
-          "enum": [
-            null,
-            "K",
-            "G1",
-            "G2",
-            "G3",
-            "G4",
-            "G5",
-            "G6",
-            "G7",
-            "G8",
-            "G9",
-            "G10",
-            "G11",
-            "G12"
-          ]
+          "enum": [null, "K", "G1", "G2", "G3", "G4", "G5", "G6", "G7", "G8", "G9", "G10", "G11", "G12"]
         },
-        "signed_agreement": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 1,
-          "description": "ID файла"
-        },
-        "payment_proof": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "minimum": 1,
-          "description": "ID файла"
-        },
-        "birth_certificates": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "uniqueItems": true,
-          "description": "Список ID файлов"
-        },
-        "academic_transcripts": {
-          "type": "array",
-          "items": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "uniqueItems": true,
-          "description": "Список ID файлов"
-        }
+        "signed_agreement": { "$ref": "#/$defs/fileId" },
+        "payment_proof": { "$ref": "#/$defs/fileId" },
+        "birth_certificates": { "$ref": "#/$defs/fileIdList" },
+        "academic_transcripts": { "$ref": "#/$defs/fileIdList" }
       },
       "additionalProperties": true
     }
   },
-  "required": [
-    "title",
-    "category_id",
-    "stage_id",
-    "contacts",
-    "custom_fields",
-    "created_at"
-  ],
-  "additionalProperties": false
+  "required": ["title", "category_id", "stage_id", "contacts", "custom_fields", "created_at"],
+  "additionalProperties": false,
+  "if": {
+    "properties": { "opportunity": { "type": "number" } },
+    "required": ["opportunity"]
+  },
+  "then": {
+    "properties": { "currency_id": { "type": "string" } },
+    "required": ["currency_id"],
+    "description": "An amount without a currency cannot be compared or merged."
+  },
+  "$defs": {
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "fileId": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "description": "Current file ID. Must exist in the files table."
+    },
+    "fileIdList": {
+      "type": "array",
+      "items": { "type": "integer", "minimum": 1 },
+      "uniqueItems": true,
+      "description": "File IDs. Merges take the union; an empty list never removes files."
+    },
+    "dealContact": {
+      "type": "object",
+      "properties": {
+        "contact": {
+          "if": { "type": "object", "required": ["id"] },
+          "then": { "$ref": "contact.schema.json#/$defs/reference" },
+          "else": { "$ref": "contact.schema.json#/$defs/newContact" }
+        },
+        "is_primary": { "type": "boolean" },
+        "sort": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["contact", "is_primary"],
+      "additionalProperties": false
+    },
+    "attachment": {
+      "type": "object",
+      "properties": {
+        "file_id": { "type": "integer", "minimum": 1 },
+        "field_code": { "type": "string" },
+        "is_current": { "type": "boolean" },
+        "source_deal_id": { "type": "integer", "minimum": 1 },
+        "name": { "type": "string" },
+        "mime_type": { "type": "string" },
+        "size": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["file_id", "field_code", "is_current", "source_deal_id"]
+    }
+  }
 }

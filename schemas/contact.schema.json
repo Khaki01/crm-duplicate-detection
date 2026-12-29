@@ -1,168 +1,122 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "contact.schema.json",
+  "title": "Contact",
+  "description": "A person linked to deals (usually a parent or legal guardian). The root schema describes a stored contact record; deals reference contacts through $defs/reference (existing contact) or $defs/newContact (details without an ID).",
   "type": "object",
+  "$ref": "#/$defs/details",
   "properties": {
-    "id": {
+    "id": { "$ref": "#/$defs/id" },
+    "created_at": { "$ref": "#/$defs/timestamp" },
+    "updated_at": { "$ref": "#/$defs/timestamp" },
+    "version": {
       "type": "integer",
-      "minimum": 1
-    },
-    "first_name": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "last_name": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "middle_name": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "birthdate": {
-      "type": [
-        "string",
-        "null"
-      ],
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
-    },
-    "assigned_by_id": {
-      "type": "integer",
-      "minimum": 1
-    },
-    "source_id": {
-      "type": "string",
-      "minLength": 1
-    },
-    "comments": {
-      "type": [
-        "string",
-        "null"
-      ]
-    },
-    "created_at": {
-      "type": "string",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$"
-    },
-    "updated_at": {
-      "type": "string",
-      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})$"
-    },
-    "custom_fields": {
-      "type": "object"
-    },
-    "phones": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "value_type": {
-            "enum": [
-              "WORK",
-              "HOME",
-              "MOBILE",
-              "OTHER"
-            ]
-          },
-          "value": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "value_type",
-          "value"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "emails": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "value_type": {
-            "enum": [
-              "WORK",
-              "HOME",
-              "OTHER"
-            ]
-          },
-          "value": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "value_type",
-          "value"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "im": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "value_type": {
-            "enum": [
-              "WORK",
-              "HOME",
-              "OTHER"
-            ]
-          },
-          "value": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "value_type",
-          "value"
-        ],
-        "additionalProperties": false
-      }
+      "minimum": 1,
+      "readOnly": true,
+      "description": "Optimistic-locking counter, incremented on every change."
     }
   },
-  "required": [],
-  "additionalProperties": false,
+  "unevaluatedProperties": false,
   "anyOf": [
-    {
-      "required": [
-        "id"
+    { "required": ["id"] },
+    { "$ref": "#/$defs/identifying" }
+  ],
+  "$defs": {
+    "id": { "type": "integer", "minimum": 1 },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,6})?(Z|[+-]\\d{2}:\\d{2})$"
+    },
+    "name": { "type": ["string", "null"], "maxLength": 255 },
+    "phone": {
+      "type": "object",
+      "properties": {
+        "value_type": { "enum": ["WORK", "HOME", "MOBILE", "OTHER"] },
+        "value": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[+0-9(][0-9 ().\\-]*$",
+          "description": "As entered. Matching uses the server-side E.164 form (value_normalized)."
+        },
+        "value_normalized": { "type": "string", "readOnly": true }
+      },
+      "required": ["value_type", "value"],
+      "additionalProperties": false
+    },
+    "email": {
+      "type": "object",
+      "properties": {
+        "value_type": { "enum": ["WORK", "HOME", "OTHER"] },
+        "value": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+          "description": "As entered. Matching uses the trimmed, lower-cased form (value_normalized)."
+        },
+        "value_normalized": { "type": "string", "readOnly": true }
+      },
+      "required": ["value_type", "value"],
+      "additionalProperties": false
+    },
+    "im": {
+      "type": "object",
+      "properties": {
+        "value_type": {
+          "description": "Messaging channel. WORK/HOME are meaningless for messengers, so the channel is recorded instead (WhatsApp is a primary channel for MENA).",
+          "enum": ["WHATSAPP", "TELEGRAM", "INSTAGRAM", "FACEBOOK", "VIBER", "WECHAT", "SKYPE", "OTHER"]
+        },
+        "value": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "value_normalized": { "type": "string", "readOnly": true }
+      },
+      "required": ["value_type", "value"],
+      "additionalProperties": false
+    },
+    "details": {
+      "type": "object",
+      "properties": {
+        "first_name": { "$ref": "#/$defs/name" },
+        "last_name": { "$ref": "#/$defs/name" },
+        "middle_name": { "$ref": "#/$defs/name" },
+        "birthdate": {
+          "type": ["string", "null"],
+          "format": "date",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "assigned_by_id": { "type": ["integer", "null"], "minimum": 1 },
+        "source_id": { "type": ["string", "null"], "minLength": 1, "maxLength": 64 },
+        "comments": { "type": ["string", "null"] },
+        "custom_fields": { "type": "object" },
+        "phones": { "type": "array", "items": { "$ref": "#/$defs/phone" } },
+        "emails": { "type": "array", "items": { "$ref": "#/$defs/email" } },
+        "im": { "type": "array", "items": { "$ref": "#/$defs/im" } }
+      }
+    },
+    "identifying": {
+      "description": "At least one attribute that can identify a person.",
+      "anyOf": [
+        { "required": ["first_name"], "properties": { "first_name": { "type": "string", "minLength": 1 } } },
+        { "required": ["last_name"], "properties": { "last_name": { "type": "string", "minLength": 1 } } },
+        { "required": ["phones"], "properties": { "phones": { "minItems": 1 } } },
+        { "required": ["emails"], "properties": { "emails": { "minItems": 1 } } },
+        { "required": ["im"], "properties": { "im": { "minItems": 1 } } }
       ]
     },
-    {
-      "required": [
-        "first_name"
-      ]
+    "reference": {
+      "description": "Reference to an existing contact. Only the ID is accepted, so an incoming application can never silently overwrite a contact that other deals share.",
+      "type": "object",
+      "properties": { "id": { "$ref": "#/$defs/id" } },
+      "required": ["id"],
+      "additionalProperties": false
     },
-    {
-      "required": [
-        "last_name"
-      ]
-    },
-    {
-      "required": [
-        "phones"
-      ]
-    },
-    {
-      "required": [
-        "emails"
-      ]
-    },
-    {
-      "required": [
-        "im"
-      ]
+    "newContact": {
+      "description": "Details of a person without an ID. The CRM either reuses an existing contact with the same normalized phone/email/IM (additively enriching it) or creates a new one.",
+      "type": "object",
+      "$ref": "#/$defs/details",
+      "allOf": [{ "$ref": "#/$defs/identifying" }],
+      "unevaluatedProperties": false
     }
-  ]
+  }
 }
